@@ -1,0 +1,38 @@
+name: Publish dev image
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Build, test and publish dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-test
+        id: build
+      - uses: ./.github/actions/registry-login
+        id: registry
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          forgejo-token: ${{ secrets.FORGEJO_REGISTRY_TOKEN }}
+          forgejo-username: ${{ vars.FORGEJO_REGISTRY_USERNAME }}
+      - name: Push tested image
+        env:
+          UPSTREAM_REF: ${{ steps.build.outputs.upstream-ref }}
+          GHCR_IMAGE: ${{ steps.registry.outputs.ghcr-image }}
+          FORGEJO_IMAGE: ${{ steps.registry.outputs.forgejo-image }}
+        run: |
+          for image in "$GHCR_IMAGE" "$FORGEJO_IMAGE"; do
+            dev="$image:$UPSTREAM_REF-dev"
+            docker tag xerabora:ci "$dev"
+            docker push "$dev"
+          done

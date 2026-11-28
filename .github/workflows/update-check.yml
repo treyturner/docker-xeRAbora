@@ -1,0 +1,25 @@
+name: Check for upstream releases
+
+on:
+  schedule:
+    - cron: '23 8 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-xerabora-release
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ secrets.XERABORA_RELEASE_TOKEN }}
+      - name: Open and check release PR
+        env:
+          GH_TOKEN: ${{ secrets.XERABORA_RELEASE_TOKEN }}
+        run: bash .github/scripts/update-release.sh
