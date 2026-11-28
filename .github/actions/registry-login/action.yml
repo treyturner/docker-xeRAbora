@@ -1,0 +1,34 @@
+name: Log in to image registries
+description: Authenticate to GHCR and Forgejo and return the image names
+inputs:
+  github-token:
+    description: GitHub Actions token with packages write access
+    required: true
+  forgejo-token:
+    description: Forgejo token with package write access
+    required: true
+  forgejo-username:
+    description: Forgejo account that owns the token, defaulting to the GitHub repository owner
+    required: false
+outputs:
+  ghcr-image:
+    description: GHCR image name without a tag
+    value: ${{ steps.login.outputs.ghcr-image }}
+  forgejo-image:
+    description: Forgejo image name without a tag
+    value: ${{ steps.login.outputs.forgejo-image }}
+runs:
+  using: composite
+  steps:
+    - name: Log in
+      id: login
+      shell: bash
+      env:
+        GHCR_TOKEN: ${{ inputs.github-token }}
+        FORGEJO_TOKEN: ${{ inputs.forgejo-token }}
+        FORGEJO_USERNAME: ${{ inputs.forgejo-username || github.repository_owner }}
+      run: |
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        printf '%s' "$FORGEJO_TOKEN" | docker login forgejo.treyturner.info --username "$FORGEJO_USERNAME" --password-stdin
+        printf 'ghcr-image=ghcr.io/%s\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        printf 'forgejo-image=forgejo.treyturner.info/%s\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"

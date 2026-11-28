@@ -1,0 +1,69 @@
+name: Promote image
+
+on:
+  workflow_dispatch:
+    inputs:
+      UPSTREAM_REF:
+        description: Upstream release tag to promote
+        type: string
+        required: true
+      is-latest:
+        description: Also tag this release as latest
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: promote-xerabora
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/registry-login
+        id: registry
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          forgejo-token: ${{ secrets.FORGEJO_REGISTRY_TOKEN }}
+          forgejo-username: ${{ vars.FORGEJO_REGISTRY_USERNAME }}
+      - name: Verify and promote dev manifests
+        shell: bash
+        env:
+          UPSTREAM_REF: ${{ inputs.UPSTREAM_REF }}
+          IS_LATEST: ${{ inputs.is-latest }}
+          GHCR_IMAGE: ${{ steps.registry.outputs.ghcr-image }}
+          FORGEJO_IMAGE: ${{ steps.registry.outputs.forgejo-image }}
+        run: |
+          if [[ ! "$UPSTREAM_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo 'UPSTREAM_REF must be an upstream release tag such as v2.3.0' >&2
+            exit 1
+          fi
+
+          images=("$GHCR_IMAGE" "$FORGEJO_IMAGE")
+          digests=()
+          for image in "${images[@]}"; do
+            dev="$image:$UPSTREAM_REF-dev"
+            digest=$(docker buildx imagetools inspect "$dev" --format '{{ .Manifest.Digest }}')
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "Could not resolve the manifest digest for $dev" >&2
+              exit 1
+            fi
+            digests+=("$digest")
+          done
+
+          for i in "${!images[@]}"; do
+            image=${images[i]}
+            tags=(--tag "$image:$UPSTREAM_REF")
+            if [[ "$IS_LATEST" == true ]]; then
+              tags+=(--tag "$image:latest")
+            fi
+            docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image@${digests[i]}"
+          done
