@@ -10,7 +10,11 @@ fi
 validate_port() {
     case "$2" in
         ''|*[!0-9]*) ;;
-        *) if [ "$2" -ge 1 ] && [ "$2" -le 65535 ]; then return; fi ;;
+        *)
+            if [ "$2" -ge 1 ] && [ "$2" -le 65535 ]; then
+                return
+            fi
+            ;;
     esac
     printf '%s must be a port from 1 to 65535\n' "$1" >&2
     exit 2

@@ -5,7 +5,10 @@ on:
     - cron: '23 8 * * *'
 
 permissions:
+  checks: read
   contents: read
+  pull-requests: read
+  statuses: read
 
 concurrency:
   group: update-xerabora-release
@@ -21,5 +24,6 @@ jobs:
           token: ${{ secrets.XERABORA_RELEASE_TOKEN }}
       - name: Open and check release PR
         env:
+          CHECKS_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.XERABORA_RELEASE_TOKEN }}
         run: bash .github/scripts/update-release.sh

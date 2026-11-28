@@ -93,15 +93,17 @@ docker build --build-arg UPSTREAM_REF=v2.3.0 --tag xerabora:local .
 XERABORA_IMAGE=xerabora:local docker compose up -d --wait
 ```
 
-`UPSTREAM_REF` defaults to the release tag in the Dockerfile. The two-stage
-Alpine build compiles that tag and its pinned rcheevos submodule. On Linux
+`UPSTREAM_REF` defaults to the release tag in the Dockerfile. Service mode
+uses the `--bind` flag introduced in xeRAbora v2.3.0. The two-stage Alpine
+build compiles the release and its pinned rcheevos submodule. On Linux
 amd64, Docker reported a 24 MB runtime image and a 466 MB build stage. The
 runtime carries the stripped client, its licenses, libcurl, and the HTTP probe.
 
 ## Publishing and updates
 
 - **Pull request** builds and smoke-tests `linux/amd64` and `linux/arm64`.
-  Require the **Build and test** status check on `main`.
+  Require the **Build and test** status check from GitHub Actions in the
+  branch rules for `main`.
 - **Publish dev image** repeats the tests on pushes to `main`, then publishes
   `<UPSTREAM_REF>-dev` to `ghcr.io/treyturner/docker-xerabora` and
   `forgejo.treyturner.info/treyturner/docker-xerabora`. GHCR uses the automatic

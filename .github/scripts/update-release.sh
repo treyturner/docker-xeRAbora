@@ -50,7 +50,7 @@ fi
 # Allow time for checks to appear after creating the PR. Match the check by
 # workflow and job so a missing, skipped, or unrelated check cannot authorize a merge.
 for ((attempt=0; attempt<50; attempt++)); do
-  status=$(gh pr view "$pr" --json state,headRefOid,statusCheckRollup)
+  status=$(GH_TOKEN="$CHECKS_TOKEN" gh pr view "$pr" --json state,headRefOid,statusCheckRollup)
   if ! jq -e --arg head "$head" '.state == "OPEN" and .headRefOid == $head' <<<"$status" >/dev/null; then
     echo "PR $pr changed while waiting for checks"
     exit 0
