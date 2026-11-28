@@ -3,7 +3,7 @@ description: Build a multi-platform image and smoke-test both variants locally
 outputs:
   upstream-ref:
     description: Release tag baked into the image
-    value: ${{ steps.build.outputs.upstream-ref }}
+    value: ${{ steps.image.outputs.upstream-ref }}
 runs:
   using: composite
   steps:
@@ -15,11 +15,42 @@ runs:
       with:
         platforms: arm64
 
-    - name: Build image
-      id: build
+    - name: Select build cache scopes
+      id: cache
       shell: bash
       run: |
-        docker buildx build --platform linux/amd64,linux/arm64 --load --tag xerabora:ci .
+        main_scope=xerabora-main
+        scopes=("$main_scope")
+        if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+          branch=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
+          # Hash arbitrary branch names so the scope is safe in Buildx's CSV options.
+          hash=$(printf '%s' "$branch" | sha256sum)
+          scopes=("xerabora-branch-${hash%% *}" "$main_scope")
+        fi
+
+        {
+          printf 'write-scope=%s\n' "${scopes[0]}"
+          printf 'read-scopes<<EOF\n'
+          printf 'type=gha,scope=%s\n' "${scopes[@]}"
+          printf 'EOF\n'
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Build image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: "false"
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        load: true
+        tags: xerabora:ci
+        cache-from: ${{ steps.cache.outputs.read-scopes }}
+        cache-to: type=gha,scope=${{ steps.cache.outputs.write-scope }},mode=max
+
+    - name: Read upstream release tag
+      id: image
+      shell: bash
+      run: |
         upstream_ref=$(docker image inspect --platform linux/amd64 \
           --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' xerabora:ci)
         printf 'upstream-ref=%s\n' "$upstream_ref" >> "$GITHUB_OUTPUT"
@@ -27,7 +58,7 @@ runs:
     - name: Smoke-test both platforms
       shell: bash
       env:
-        UPSTREAM_REF: ${{ steps.build.outputs.upstream-ref }}
+        UPSTREAM_REF: ${{ steps.image.outputs.upstream-ref }}
       run: |
         for platform in linux/amd64 linux/arm64; do
           bash "$GITHUB_ACTION_PATH/smoke-test.sh" xerabora:ci "$platform" "$UPSTREAM_REF"
