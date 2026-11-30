@@ -30,5 +30,6 @@ runs:
       run: |
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         printf '%s' "$FORGEJO_TOKEN" | docker login forgejo.treyturner.info --username "$FORGEJO_USERNAME" --password-stdin
-        printf 'ghcr-image=ghcr.io/%s\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-        printf 'forgejo-image=forgejo.treyturner.info/%s\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+        image_path="${GITHUB_REPOSITORY_OWNER,,}/xerabora"
+        printf 'ghcr-image=ghcr.io/%s\n' "$image_path" >> "$GITHUB_OUTPUT"
+        printf 'forgejo-image=forgejo.treyturner.info/%s\n' "$image_path" >> "$GITHUB_OUTPUT"

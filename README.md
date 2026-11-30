@@ -13,7 +13,7 @@ PS2's UDP discovery broadcasts. Run the container on the same LAN as the console
 ```yaml
 services:
   xerabora:
-    image: ${XERABORA_IMAGE:-ghcr.io/treyturner/docker-xerabora:latest}
+    image: ${XERABORA_IMAGE:-ghcr.io/treyturner/xerabora:latest}
     network_mode: host
     restart: unless-stopped
     environment:
@@ -61,7 +61,7 @@ docker run -d --name xerabora --network host --restart unless-stopped \
   --mount "type=bind,src=$PWD/config,dst=/config" \
   --mount "type=bind,src=$PWD/obs,dst=/obs" \
   --env XERABORA_OBS_DIR=/obs \
-  ghcr.io/treyturner/docker-xerabora:latest
+  ghcr.io/treyturner/xerabora:latest
 ```
 
 The image includes the same HTTP healthcheck as the Compose example. To see
@@ -105,8 +105,8 @@ runtime carries the stripped client, its licenses, libcurl, and the HTTP probe.
   Require the **Build and test** status check from GitHub Actions in the
   branch rules for `main`.
 - **Publish dev image** repeats the tests on pushes to `main`, then publishes
-  `<UPSTREAM_REF>-dev` to `ghcr.io/treyturner/docker-xerabora` and
-  `forgejo.treyturner.info/treyturner/docker-xerabora`. GHCR uses the automatic
+  `<UPSTREAM_REF>-dev` to `ghcr.io/treyturner/xerabora` and
+  `forgejo.treyturner.info/treyturner/xerabora`. GHCR uses the automatic
   Actions token. Set `FORGEJO_REGISTRY_TOKEN` for a Forgejo account with
   package write access. Set the repository variable `FORGEJO_REGISTRY_USERNAME`
   if that account differs from the GitHub repository owner.
