@@ -1,4 +1,4 @@
-ARG UPSTREAM_REF=v2.3.0
+ARG UPSTREAM_REF=v2.4.0
 FROM alpine:3.24 AS build
 ARG UPSTREAM_REF
 RUN apk add --no-cache build-base ca-certificates curl-dev git
