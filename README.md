@@ -81,8 +81,45 @@ run the upstream command directly and replace the service defaults.
 
 The service stays up when browsers disconnect and disables notification sounds.
 Keep `./config` across upgrades to preserve the settings, login token, API key,
-and logs. For bridge networking, bind the UI to `0.0.0.0`, publish TCP `18280` and
-UDP `18194`, and set **RA client IP** to the Docker host in OPL.
+and logs.
+
+## Bridge networking
+
+With Docker's default NAT bridge, bind the UI to `0.0.0.0`, publish TCP
+`18280` and UDP `18194`, and set **RA client IP** in OPL to the Docker
+host's LAN IPv4 address.
+
+With a routed IPv4 bridge, set **RA client IP** to the container's IPv4
+address. In Compose, use `"0.0.0.0::18194/udp"` to publish the console port
+on the container IP. Clients that route through a gateway need a route
+to the bridge subnet via the Docker host's LAN IP.
+[Docker routed mode](https://docs.docker.com/engine/network/port-publishing/#gateway-modes)
+
+### RiptOPL with UDPFS
+
+While UDPFS owns the network adapter, RiptOPL's RA connection test sends
+an ARP request for the configured **RA companion IP** before it sends UDP.
+An unanswered ARP request stops discovery, even with a valid PS2 subnet
+mask and gateway. In a LAN capture, look for repeated ARP requests for
+the container IP.
+[RiptOPL UDPFS discovery code](https://github.com/NathanNeurotic/RiptOPL/blob/ea30ecdfb0382cf5627b246f02344b06282952fe/modules/network/udpfs_ministack/src/ministack_xchg.c#L92-L107)
+
+If the Docker host shares the PS2's LAN and has IPv4 forwarding enabled,
+add a temporary proxy ARP entry for the container's static IP on the
+Docker host. The host answers ARP with its LAN MAC and forwards UDP to
+the container. This example uses `192.0.2.10` for the PS2 and
+`198.51.100.5` for the container.
+
+```sh
+ip -4 route get 192.0.2.10
+sudo ip neigh add proxy 198.51.100.5 dev LAN_IF
+```
+
+On the Docker host, substitute your PS2 and container IPs. Replace `LAN_IF`
+with the interface shown after `dev` in the first command. On the PS2,
+set **RA companion IP** to the container IP and run **RA: test PC
+connection** again. To remove the entry, rerun the second command with
+`del` in place of `add`.
 
 ## Build locally
 
