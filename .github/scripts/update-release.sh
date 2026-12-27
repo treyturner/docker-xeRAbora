@@ -35,9 +35,11 @@ if [[ -z "$pr" ]]; then
         commit -am "Update xeRAbora to $latest"
     git push origin "HEAD:$remote_ref"
   fi
+  printf -v body 'Updates the default build tag from `%s` to [`%s`](https://github.com/hacan359/xerabora/releases/tag/%s).' \
+    "$current" "$latest" "$latest"
   pr=$(gh pr create --base main --head "$branch" \
     --title "Update xeRAbora to $latest" \
-    --body "Updates the default build tag from `$current` to [`$latest`](https://github.com/hacan359/xerabora/releases/tag/$latest).")
+    --body "$body")
 fi
 
 head=$(gh pr view "$pr" --json headRefOid --jq .headRefOid)

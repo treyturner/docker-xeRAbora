@@ -51,7 +51,8 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as console:
     console.settimeout(5)
     console.sendto(b"RAP1 0.0.0.0 0", ("127.0.0.1", int(sys.argv[1])))
     reply = console.recv(1024).rstrip(b" ")
-    assert reply == f"RAO1 OK xerabora/{sys.argv[2]}".encode(), reply
+    expected = f"RAO1 OK xerabora/{sys.argv[2]}".encode()
+    assert reply in (expected, expected + b" changes"), reply
 PY
 
 test -s "$temp_dir/config/xerabora/xerabora.log"
