@@ -3,63 +3,27 @@ description: Build a multi-platform image and smoke-test both variants locally
 outputs:
   upstream-ref:
     description: Release tag baked into the image
-    value: ${{ steps.image.outputs.upstream-ref }}
+    value: ${{ steps.image.outputs.version }}
 runs:
   using: composite
   steps:
-    - uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5.7.0
-      with:
-        daemon-config: '{"features":{"containerd-snapshotter":true}}'
-
-    - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      with:
-        platforms: arm64
-
-    - name: Select build cache scopes
-      id: cache
+    - name: Read the expected upstream release
+      id: pin
       shell: bash
       run: |
-        main_scope=xerabora-main
-        scopes=("$main_scope")
-        if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-          branch=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          # Hash arbitrary branch names so the scope is safe in Buildx's CSV options.
-          hash=$(printf '%s' "$branch" | sha256sum)
-          scopes=("xerabora-branch-${hash%% *}" "$main_scope")
+        version=$(sed -n 's/^ARG UPSTREAM_REF=//p' Dockerfile)
+        if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          echo 'Expected one release tag in Dockerfile ARG UPSTREAM_REF' >&2
+          exit 1
         fi
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
-        {
-          printf 'write-scope=%s\n' "${scopes[0]}"
-          printf 'read-scopes<<EOF\n'
-          printf 'type=gha,scope=%s\n' "${scopes[@]}"
-          printf 'EOF\n'
-        } >> "$GITHUB_OUTPUT"
-
-    - name: Build image
-      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-      env:
-        DOCKER_BUILD_RECORD_UPLOAD: "false"
-      with:
-        context: .
-        platforms: linux/amd64,linux/arm64
-        load: true
-        tags: xerabora:ci
-        cache-from: ${{ steps.cache.outputs.read-scopes }}
-        cache-to: type=gha,scope=${{ steps.cache.outputs.write-scope }},mode=max
-
-    - name: Read upstream release tag
+    - name: Build and smoke-test both platforms
       id: image
-      shell: bash
-      run: |
-        upstream_ref=$(docker image inspect --platform linux/amd64 \
-          --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' xerabora:ci)
-        printf 'upstream-ref=%s\n' "$upstream_ref" >> "$GITHUB_OUTPUT"
-
-    - name: Smoke-test both platforms
-      shell: bash
-      env:
-        UPSTREAM_REF: ${{ steps.image.outputs.upstream-ref }}
-      run: |
-        for platform in linux/amd64 linux/arm64; do
-          bash "$GITHUB_ACTION_PATH/smoke-test.sh" xerabora:ci "$platform" "$UPSTREAM_REF"
-        done
+      uses: treyturner/gha/actions/container-build-test@0c460b7b139464139a791dc9d56bdcebd9737239
+      with:
+        image: xerabora:ci
+        platforms: linux/amd64,linux/arm64
+        cache-scope: xerabora
+        expected-version: ${{ steps.pin.outputs.version }}
+        test-path: .github/actions/build-test/smoke-test.sh
