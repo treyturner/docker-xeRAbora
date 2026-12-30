@@ -20,10 +20,11 @@ runs:
 
     - name: Build and smoke-test both platforms
       id: image
-      uses: treyturner/gha/actions/container-build-test@0c460b7b139464139a791dc9d56bdcebd9737239
+      uses: treyturner/gha/actions/container-build-test@57a6c3b2b0ffb6df72758156e59c44c6be857466
       with:
         image: xerabora:ci
         platforms: linux/amd64,linux/arm64
         cache-scope: xerabora
         expected-version: ${{ steps.pin.outputs.version }}
+        source-check: ${{ github.event_name == 'pull_request' && '.github/actions/build-test/check-source.py' || '' }}
         test-path: .github/actions/build-test/smoke-test.sh
