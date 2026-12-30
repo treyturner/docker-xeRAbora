@@ -1,30 +1,102 @@
 name: Check for upstream releases
-
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Stable vX.Y.Z to backfill using the current wrapper, or blank to check upstream
+        type: string
+        default: ''
   schedule:
     - cron: '23 8 * * *'
 
 permissions:
-  checks: read
   contents: read
-  pull-requests: read
-  statuses: read
-
-concurrency:
-  group: update-xerabora-release
 
 jobs:
-  update:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: update-xerabora-release
+      queue: max
+    outputs:
+      pending: ${{ steps.scan.outputs.pending }}
+      pr: ${{ steps.request.outputs.pr }}
+      head: ${{ steps.request.outputs.head }}
+      backfill: ${{ steps.request.outputs.backfill }}
+      request: ${{ steps.save.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           token: ${{ secrets.XERABORA_RELEASE_TOKEN }}
-      - name: Open and check release PR
+      - id: scan
         env:
+          REQUESTED: ${{ inputs.version }}
+        run: python3 .github/scripts/pending-delivery.py
+      - id: request
+        if: steps.scan.outputs.known != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.XERABORA_RELEASE_TOKEN }}
+          REQUESTED: ${{ inputs.version }}
+        run: bash .github/scripts/update-release.sh prepare
+      - id: save
+        if: steps.request.outputs.name != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.request.outputs.name }}
+          path: ${{ runner.temp }}/request.json
+          if-no-files-found: error
+
+  merge:
+    needs: prepare
+    if: needs.prepare.outputs.pr != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
           CHECKS_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.XERABORA_RELEASE_TOKEN }}
-        run: bash .github/scripts/update-release.sh
+          PR: ${{ needs.prepare.outputs.pr }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head }}
+          REQUEST_ID: ${{ needs.prepare.outputs.request }}
+        run: bash .github/scripts/update-release.sh merge
+
+  backfill:
+    needs: prepare
+    if: needs.prepare.outputs.backfill == 'true'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      packages: write
+    uses: ./.github/workflows/publish-dev.yml
+    with:
+      request: ${{ needs.prepare.outputs.request }}
+    secrets:
+      FORGEJO_REGISTRY_TOKEN: ${{ secrets.FORGEJO_REGISTRY_TOKEN }}
+
+  resume:
+    needs: prepare
+    if: needs.prepare.outputs.pending != '[]' && needs.prepare.outputs.pending != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        ready: ${{ fromJSON(needs.prepare.outputs.pending) }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      packages: write
+    uses: ./.github/workflows/publish-dev.yml
+    with:
+      resume: ${{ matrix.ready }}
+    secrets:
+      FORGEJO_REGISTRY_TOKEN: ${{ secrets.FORGEJO_REGISTRY_TOKEN }}

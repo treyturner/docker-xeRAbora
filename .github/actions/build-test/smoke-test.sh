@@ -10,7 +10,7 @@ container=
 cleanup() {
   if [ -n "$container" ]; then
     docker logs "$container"
-    docker rm -f "$container" >/dev/null
+    docker rm -fv "$container" >/dev/null
   fi
   rm -rf "$temp_dir"
 }
@@ -29,11 +29,9 @@ help_output=$(docker run --rm --platform "$platform" "$image" --help)
 uid=$(docker run --rm --platform "$platform" --entrypoint id "$image" -u)
 [[ "$uid" == 10001 ]] || mismatch 'default UID'
 
-# Run as the caller so the test can inspect and clean up the host bind.
-mkdir "$temp_dir/config"
+# Docker initializes an anonymous volume with /config's shipping ownership.
 container=$(docker run -d --platform "$platform" \
-  --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$temp_dir/config,target=/config" \
+  --mount type=volume,target=/config \
   --env XERABORA_BIND=0.0.0.0 --env XERABORA_UI_PORT=28280 --env XERABORA_UDP_PORT=28194 \
   --publish 127.0.0.1::28280/tcp --publish 127.0.0.1::28194/udp \
   --health-interval 1s --health-start-period 0s "$image")
@@ -73,6 +71,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as console:
         sys.exit("Smoke assertion failed: UDP protocol reply")
 PY
 
-test -s "$temp_dir/config/xerabora/xerabora.log"
+docker cp "$container:/config/xerabora/xerabora.log" "$temp_dir/xerabora.log"
+test -s "$temp_dir/xerabora.log"
 docker stop --timeout 10 "$container" >/dev/null
 [[ "$(docker inspect --format '{{.State.ExitCode}}' "$container")" == 0 ]]

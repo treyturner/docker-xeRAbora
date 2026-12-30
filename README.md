@@ -130,29 +130,60 @@ docker build --build-arg UPSTREAM_REF=v2.3.0 --tag xerabora:local .
 XERABORA_IMAGE=xerabora:local docker compose up -d --wait
 ```
 
-`UPSTREAM_REF` defaults to the release tag in the Dockerfile. Service mode
-uses the `--bind` flag introduced in xeRAbora v2.3.0. The two-stage Alpine
-build compiles the release and its pinned rcheevos submodule. On Linux
+`UPSTREAM_REF` defaults to the release tag in the Dockerfile. Supply
+`--build-arg UPSTREAM_COMMIT=<full-commit-sha>` to require that tag to
+resolve to the expected commit before fetching submodules and compiling.
+
+Service mode uses the `--bind` flag introduced in xeRAbora v2.3.0. The
+two-stage Alpine build compiles the release and its pinned rcheevos submodule. On Linux
 amd64, Docker reported a 24 MB runtime image and a 466 MB build stage. The
 runtime carries the stripped client, its licenses, libcurl, and the HTTP probe.
 
 ## Publishing and updates
 
-- **Pull request** builds and smoke-tests `linux/amd64` and `linux/arm64`.
-  Require the **Build and test** status check from GitHub Actions in the
-  branch rules for `main`.
-- **Publish dev image** repeats the tests on pushes to `main`, then publishes
-  `<UPSTREAM_REF>-dev` to `ghcr.io/treyturner/xerabora` and
-  `forgejo.treyturner.info/treyturner/xerabora`. GHCR uses the automatic
-  Actions token. Set `FORGEJO_REGISTRY_TOKEN` for a Forgejo account with
-  package write access. Set the repository variable `FORGEJO_REGISTRY_USERNAME`
-  if that account differs from the GitHub repository owner.
-- **Promote image** is manually dispatched on `main`. It verifies the dev
-  image in both registries and tags each manifest as `<UPSTREAM_REF>`.
-  Enable `is-latest` to also set `latest`. Use a dev tag or a local build while
-  waiting for the first promotion.
-- **Check for upstream releases** runs daily. Set `XERABORA_RELEASE_TOKEN` to
-  a fine-grained PAT with **Contents** and **Pull requests** read/write access
-  to this repository. It opens a PR for the latest stable upstream release
-  and squash-merges after the PR checks pass. Failed or timed-out checks
-  leave the PR open.
+- **Pull request** builds and smoke-tests Linux amd64 and arm64. Require the
+  **Build and test** check for main. The service runs under UID 10001 with an
+  anonymous volume and must write a nonempty log.
+- **Check for upstream releases** runs daily. Run it manually with a blank
+  version for the same check. A newer stable release opens a pin-only PR.
+  The updater records its immutable request before waiting for checks and
+  conditionally squash-merges the checked head. Failed checks leave the PR
+  open. Keep the original request and pin commit when repairing a failed PR.
+  An authorized agent using the owner account can request `@codex review`
+  on the final head. A clean OpenAI App summary and matching receipt before
+  merge, or an independent write-level approval, qualify that head for the
+  same policy after checks and an exact squash. GitHub authenticates the
+  App but cannot identify separate Codex tasks. The publisher only reads
+  the review and never merges repairs.
+- For a missed release, run the same check on main with a stable version such
+  as `v2.9.0`. Versions at or below the current pin use the current wrapper
+  and tests without altering main. A higher version follows the checked PR
+  path even when explicitly selected.
+- **Publish dev image** remains the main-push entry point. The shared workflow
+  builds once, reads back each platform's upstream commit, verifies the version
+  and runs the service tests. A separate job publishes the verified index to
+  `ghcr.io/treyturner/xerabora` and `forgejo.treyturner.info/treyturner/xerabora`.
+  Ordinary changes publish only the retained candidate and `<version>-dev`.
+  An authorized release also receives `<version>` after parity. Only the
+  currently designated stable upstream release may advance `latest` after
+  every version tag agrees. Existing version tags with different bytes stop
+  automatic publication.
+
+Scheduled and manual checks look for unfinished releases in the public
+Actions metadata. Only retained release handoffs can be resumed. The
+isolated publisher verifies the original run, successful qualification,
+request, receipt and shipment again under the same lock. It skips matching
+tags and rechecks freshness before moving latest. No rebuild is needed.
+Inspect job summaries for per-registry readbacks. A native rerun of only
+the original delivery job remains available if discovery fails. Policy
+blocks and ambiguous attempts need investigation. Never rebuild to fill a
+missing mirror or retag a moving dev alias.
+If the original evidence has expired or a version conflicts, investigate
+before authorizing a new qualification or reissue.
+
+GHCR uses the job's automatic token. Keep `FORGEJO_REGISTRY_TOKEN` with
+package write access and set `FORGEJO_REGISTRY_USERNAME` if different from
+the owner. The updater uses `XERABORA_RELEASE_TOKEN` with contents and
+pull-request write access for branch creation and merge. Changes to
+`update-check.yml`, `pending-delivery.py` or `update-release.sh` require a coordinated review of
+their hashes in the pinned shared release policy.
