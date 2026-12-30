@@ -23,7 +23,7 @@ permissions:
 jobs:
   publish:
     if: github.ref == 'refs/heads/main'
-    uses: treyturner/gha/.github/workflows/deliver.yml@b2f0eb43648d1a65f746fcaf545a3c7966708020
+    uses: treyturner/gha/.github/workflows/deliver.yml@04f762f38488612ff5d7895030175cff398e2546
     with:
       request: ${{ inputs.request || '' }}
       resume: ${{ inputs.resume || '' }}
