@@ -16,9 +16,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
+mismatch() {
+  printf 'Smoke assertion failed: %s\n' "$1" >&2
+  if [[ -n ${CONTAINER_ASSERTION_FILE:-} ]]; then
+    echo assertion > "$CONTAINER_ASSERTION_FILE"
+  fi
+  exit 1
+}
+
 help_output=$(docker run --rm --platform "$platform" "$image" --help)
-[[ "$help_output" == "xerabora $version "* ]]
-[[ "$(docker run --rm --platform "$platform" --entrypoint id "$image" -u)" == 10001 ]]
+[[ "$help_output" == "xerabora $version "* ]] || mismatch 'CLI version'
+uid=$(docker run --rm --platform "$platform" --entrypoint id "$image" -u)
+[[ "$uid" == 10001 ]] || mismatch 'default UID'
 
 # Run as the caller so the test can inspect and clean up the host bind.
 mkdir "$temp_dir/config"
@@ -41,18 +50,27 @@ http_address=$(docker port "$container" 28280/tcp)
 udp_address=$(docker port "$container" 28194/udp)
 curl -fsS --max-time 5 "http://$http_address/" -o "$temp_dir/page.html"
 grep -Fq '<title>xerabora</title>' "$temp_dir/page.html"
-curl -fsS --max-time 5 "http://$http_address/state" | jq -e --arg version "$version" '.version == $version'
+state=$(curl -fsS --max-time 5 "http://$http_address/state")
+matches=$(jq --arg version "$version" '.version | strings | . == $version' <<<"$state")
+if [[ "$matches" == false ]]; then mismatch 'HTTP state version'; fi
+[[ "$matches" == true ]]
 
 python3 - "${udp_address##*:}" "$version" <<'PY'
+import os
 import socket
 import sys
 
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as console:
     console.settimeout(5)
-    console.sendto(b"RAP1 0.0.0.0 0", ("127.0.0.1", int(sys.argv[1])))
+    console.connect(("127.0.0.1", int(sys.argv[1])))
+    console.send(b"RAP1 0.0.0.0 0")
     reply = console.recv(1024).rstrip(b" ")
     expected = f"RAO1 OK xerabora/{sys.argv[2]}".encode()
-    assert reply in (expected, expected + b" changes"), reply
+    if reply not in (expected, expected + b" changes"):
+        if marker := os.environ.get("CONTAINER_ASSERTION_FILE"):
+            with open(marker, "w") as output:
+                print("assertion", file=output)
+        sys.exit("Smoke assertion failed: UDP protocol reply")
 PY
 
 test -s "$temp_dir/config/xerabora/xerabora.log"
